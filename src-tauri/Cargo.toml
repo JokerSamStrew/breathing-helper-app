@@ -1,0 +1,22 @@
+[package]
+name = "breathe"
+version = "0.1.0"
+description = "Breathe — a calm, no-signup breathing visualizer"
+authors = ["Breathe"]
+license = ""
+repository = ""
+edition = "2024"
+rust-version = "1.90"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "breathe_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.4", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.5", features = [] }
+tauri-plugin-window-state = "2"

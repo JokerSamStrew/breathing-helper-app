@@ -35,6 +35,7 @@ Inspired by the core experience of
 - Vite
 - Tailwind CSS 4
 - pnpm
+- Tauri 2 (native macOS, Windows and Linux app shell)
 
 ## Run locally
 
@@ -43,16 +44,42 @@ pnpm install
 pnpm dev
 ```
 
-Then open <http://localhost:5173>.
+Then open <http://localhost:1420>.
+
+## Run as a native app
+
+Tauri wraps the same Vite build in a system webview, so there is one codebase
+for web and desktop.
+
+Prerequisites: [Rust](https://www.rust-lang.org/tools/install) plus the
+platform build tools listed in the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) (on macOS,
+Xcode Command Line Tools).
+
+```bash
+pnpm install
+pnpm desktop:dev     # native window with hot reload
+pnpm desktop:build   # release bundle in src-tauri/target/release/bundle/
+```
+
+The desktop build produces `Breathe.app` and a `.dmg` on macOS, an `.msi`/`.exe`
+on Windows and `.deb`/`.rpm`/`.AppImage` on Linux. The first Rust build takes a
+few minutes; later builds are incremental.
+
+The window remembers its size and position between launches via
+`tauri-plugin-window-state`. Web assets, fonts and audio are all bundled — the
+app makes no network requests.
 
 ## Scripts
 
-| Command        | What it does                          |
-| -------------- | ------------------------------------- |
-| `pnpm dev`     | Start the Vite dev server             |
-| `pnpm build`   | Type-check with `tsc -b`, then bundle |
-| `pnpm preview` | Serve the production build            |
-| `pnpm lint`    | Lint with oxlint                      |
+| Command             | What it does                                    |
+| ------------------- | ----------------------------------------------- |
+| `pnpm dev`          | Start the Vite dev server                       |
+| `pnpm build`        | Type-check with `tsc -b`, then bundle           |
+| `pnpm preview`      | Serve the production build                      |
+| `pnpm lint`         | Lint with oxlint                                |
+| `pnpm desktop:dev`  | Run the Tauri app against the Vite dev server   |
+| `pnpm desktop:build`| Build the native release bundle                 |
 
 ## Techniques
 
@@ -94,6 +121,12 @@ src/
     audio.ts                  lazy AudioContext + soft phase chimes
     format.ts                 clock/countdown formatting, clamp
   index.css                   fonts, theme tokens, orb/background/control styles
+src-tauri/
+  tauri.conf.json             window, CSP and bundle configuration
+  src/lib.rs                  native entry point + window-state plugin
+  src/main.rs                 desktop executable entry
+  capabilities/default.json   permissions for the main window
+  icons/                      generated app icons (from public/favicon.svg)
 ```
 
 ## How it works

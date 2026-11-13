@@ -14,15 +14,18 @@ network data layer. Keep it that way unless asked.
 
 ```bash
 pnpm install
-pnpm dev        # Vite dev server, http://localhost:5173
-pnpm build      # tsc -b && vite build
-pnpm lint       # oxlint
-pnpm preview    # serve dist/
+pnpm dev            # Vite dev server, http://localhost:1420
+pnpm build          # tsc -b && vite build
+pnpm lint           # oxlint
+pnpm preview        # serve dist/
+pnpm desktop:dev    # native Tauri window (Rust required)
+pnpm desktop:build  # native release bundle
 ```
 
 Run `pnpm build && pnpm lint` before handing work back. There is no test runner;
 browser verification is done manually or with a temporary Playwright script
-(remove it and its dependency afterwards).
+(remove it and its dependency afterwards). Rust 1.90+ and the platform build
+tools are only needed for `desktop:*`; the web app builds without them.
 
 ## Architecture
 
@@ -48,6 +51,13 @@ browser verification is done manually or with a temporary Playwright script
 - `src/index.css` — Tailwind import, font imports, theme tokens, and custom
   classes for the orb, halo, aurora, grain, buttons and range input. Most layout
   and typography is Tailwind utilities in components.
+- `src-tauri/` — native shell. `tauri.conf.json` holds the window, CSP and
+  bundle config; `src/lib.rs` registers the window-state plugin; capabilities
+  live in `capabilities/default.json`. The Vite build is embedded as-is, so
+  desktop and web share every component.
+- `vite.config.ts` — fixed dev port 1420 (strict) so `pnpm dev` and
+  `tauri dev` never race for 5173. `tauri.conf.json`'s `devUrl`, the dev CSP
+  `connect-src`, and this port must stay in sync.
 
 ## Invariants and gotchas
 
@@ -90,6 +100,22 @@ browser verification is done manually or with a temporary Playwright script
 - **Reduced motion:** `prefers-reduced-motion` disables the aurora and open-ended
   ring spin and button translation in `index.css`. Keep new continuous
   animations behind that media query.
+
+## Native shell gotchas
+
+- The app runs from the `tauri://localhost` (production) or
+  `http://localhost:1420` (dev) origin. The production CSP in
+  `src-tauri/tauri.conf.json` allows `'self'`, `data:` images/fonts and Tauri
+  IPC; the dev CSP additionally allows inline scripts and the Vite HMR socket.
+  If you add a remote asset, API call or inline worker, update both.
+- `@fontsource` fonts and audio are all bundled. The app must keep working
+  offline and make no network requests; do not add a CDN dependency.
+- `localStorage` is persisted by the system webview, so the same
+  `breathe.*` keys work in the desktop app. No migration is needed.
+- Window geometry is restored by `tauri-plugin-window-state`; the capability
+  entry `window-state:default` is required if JS ever calls the plugin.
+- Changing the app icon: `pnpm tauri icon public/favicon.svg` regenerates
+  `src-tauri/icons/` (all platforms) from the same orb artwork.
 
 ## Adding or editing a technique
 
