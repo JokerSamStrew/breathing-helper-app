@@ -31,8 +31,9 @@ browser verification is done manually or with a temporary Playwright script
 - `src/components/BreathingStage.tsx` — owns the session via
   `useBreathingSession`, wires audio cues, keyboard shortcuts, controls and
   stats.
-- `src/components/BreathOrb.tsx` — visual orb. The phase animation is a Web
-  Animations API animation, not CSS transitions or React-driven transforms.
+- `src/components/BreathOrb.tsx` — visual orb. It does not animate itself: each
+  frame it samples the live session clock (`samplePhase`) and writes its
+  transform directly, so it can never drift from the phase timing.
 - `src/hooks/useBreathingSession.ts` — the clock. A `requestAnimationFrame` loop
   mutates a ref and publishes a snapshot to React roughly every 90 ms, plus on
   phase changes and completion. It is the source of truth for `status`,
@@ -50,10 +51,13 @@ browser verification is done manually or with a temporary Playwright script
 
 ## Invariants and gotchas
 
-- **Pause must not restart the orb.** The WAAPI effect in `BreathOrb` is keyed on
-  `[phaseIndex, runId, phaseDurationMs]`; status changes are handled by a second
-  effect that only calls `play()` / `pause()`. Do not add `status` (or values
-  derived from elapsed time) to the animation-creation dependencies.
+- **The orb must read the live clock, not the React snapshot.** `BreathOrb`
+  calls `samplePhase()` from `useBreathingSession` on every animation frame and
+  writes `element.style.transform` itself. The 10 Hz React snapshot is only for
+  text and stats. Do not switch the orb to a CSS transition, a keyframe
+  animation, or a transform derived from snapshot props: any of those reintroduce
+  a snap at phase boundaries. `runId` changes and non-running statuses are
+  positioned with `useLayoutEffect` before paint.
 - **Settings changes restart an active session, they don't stop it.** The effect
   in `BreathingStage` calls `restart()` when technique, pace or duration changes.
   Running sessions begin again with the new phases (and cue the first inhale);
@@ -81,8 +85,8 @@ browser verification is done manually or with a temporary Playwright script
   `src/lib/favicon.ts` maps inhale/hold/exhale/rest/complete to fixed hues;
   idle falls back to the technique hue and paused uses the current stage hue,
   dimmed. Update both the favicon and this map if stage colors change.
-- **`runId`** increments on every fresh begin/reset. It exists solely to force the
-  orb animation to restart.
+- **`runId`** increments on every fresh begin/reset. It exists solely to make the
+  orb reposition (and restart its frame loop) for a new session.
 - **Reduced motion:** `prefers-reduced-motion` disables the aurora and open-ended
   ring spin and button translation in `index.css`. Keep new continuous
   animations behind that media query.

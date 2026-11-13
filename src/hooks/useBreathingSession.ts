@@ -4,6 +4,16 @@ import type { BreathPhase } from '../lib/techniques'
 
 export type SessionStatus = 'idle' | 'running' | 'paused' | 'complete'
 
+/** A frame-accurate view of the clock, read directly from the live state. */
+export interface LivePhase {
+  status: SessionStatus
+  phaseIndex: number
+  from: number
+  to: number
+  phaseElapsedMs: number
+  phaseDurationMs: number
+}
+
 interface SessionSnapshot {
   status: SessionStatus
   phaseIndex: number
@@ -191,6 +201,24 @@ export function useBreathingSession({
       ? clamp(snapshot.totalElapsedMs / sessionTotalMs, 0, 1)
       : null
 
+  /**
+   * Read the clock without waiting for the next React publish. The orb uses
+   * this every animation frame so it never lags behind a phase boundary.
+   */
+  const samplePhase = useCallback((): LivePhase => {
+    const state = stateRef.current
+    const livePhase = phases[state.phaseIndex] ?? phases[0]
+    const phaseDurationMs = Math.max((livePhase?.seconds ?? 1) * 1000, 80)
+    return {
+      status: state.status,
+      phaseIndex: state.phaseIndex,
+      from: livePhase?.from ?? 0,
+      to: livePhase?.to ?? 0,
+      phaseElapsedMs: Math.min(state.phaseElapsedMs, phaseDurationMs),
+      phaseDurationMs,
+    }
+  }, [phases])
+
   const session = useMemo(
     () => ({
       ...snapshot,
@@ -219,6 +247,7 @@ export function useBreathingSession({
     resume,
     reset,
     restart,
+    samplePhase,
     toggle,
   }
 }

@@ -104,6 +104,7 @@
     inset 0 0 46px hsl(var(--orb-hue) 100% 85% / 0.28),
     inset -14px -20px 55px hsl(calc(var(--orb-hue) + 20) 80% 12% / 0.55);
   will-change: transform;
+  transition: filter 600ms ease;
 }
 
 .breath-orb::before {
@@ -286,6 +287,10 @@
   .page-aurora,
   .orb-progress-open {
     animation: none;
+  }
+
+  .breath-orb {
+    transition: none;
   }
 
   .primary-button,

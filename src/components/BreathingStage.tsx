@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type CSSProperties,
@@ -71,7 +72,7 @@ export function BreathingStage({
     durationMinutes,
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = previousSettings.current
     const changedRhythm =
       previous.techniqueId !== technique.id ||
@@ -125,7 +126,6 @@ export function BreathingStage({
   const {
     phase,
     phaseIndex,
-    phaseDurationMs,
     phaseRemainingMs,
     phaseProgress,
     phaseElapsedMs,
@@ -233,8 +233,6 @@ export function BreathingStage({
       <div className="mt-9 flex flex-col items-center">
         <BreathOrb
           phase={phase}
-          phaseIndex={phaseIndex}
-          phaseDurationMs={phaseDurationMs}
           phaseRemainingMs={phaseRemainingMs}
           status={status}
           runId={runId}
@@ -242,6 +240,7 @@ export function BreathingStage({
           hue={technique.hue}
           patternText={patternLabel(phases)}
           cycles={cycles}
+          samplePhase={session.samplePhase}
         />
 
         <div className="mt-6 flex min-h-10 max-w-md items-center justify-center px-4 text-center">

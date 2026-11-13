@@ -1,13 +1,17 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
-import type { SessionStatus } from '../hooks/useBreathingSession'
-import { formatCountdown } from '../lib/format'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+} from 'react'
+import type { LivePhase, SessionStatus } from '../hooks/useBreathingSession'
+import { clamp, formatCountdown } from '../lib/format'
 import type { BreathPhase } from '../lib/techniques'
 import { CheckIcon } from './icons'
 
 interface BreathOrbProps {
   phase: BreathPhase
-  phaseIndex: number
-  phaseDurationMs: number
   phaseRemainingMs: number
   status: SessionStatus
   runId: number
@@ -15,6 +19,8 @@ interface BreathOrbProps {
   hue: number
   patternText: string
   cycles: number
+  /** Reads the live session clock; used for the per-frame orb scale. */
+  samplePhase: () => LivePhase
 }
 
 const MIN_SCALE = 0.62
@@ -25,10 +31,13 @@ function scaleFor(volume: number): number {
   return MIN_SCALE + volume * (1 - MIN_SCALE)
 }
 
+/** Smoothstep: gentle acceleration in and out, like the old cubic-bezier. */
+function easeInOut(t: number): number {
+  return t * t * (3 - 2 * t)
+}
+
 export function BreathOrb({
   phase,
-  phaseIndex,
-  phaseDurationMs,
   phaseRemainingMs,
   status,
   runId,
@@ -36,59 +45,47 @@ export function BreathOrb({
   hue,
   patternText,
   cycles,
+  samplePhase,
 }: BreathOrbProps) {
   const orbRef = useRef<HTMLDivElement>(null)
-  const animationRef = useRef<Animation | null>(null)
 
-  // A new phase (or a fresh run) gets a fresh Web Animations animation.
-  // Pausing is handled separately so the orb freezes exactly where it is.
-  useEffect(() => {
+  // The orb is not animated independently: it reads the same clock that drives
+  // the countdown. That keeps the scale perfectly continuous across phase
+  // boundaries instead of racing a separate animation.
+  const applyLiveScale = useCallback(() => {
     const element = orbRef.current
     if (!element) return
 
-    const animation = element.animate(
-      [
-        { transform: `scale(${scaleFor(phase.from)})` },
-        { transform: `scale(${scaleFor(phase.to)})` },
-      ],
-      {
-        duration: Math.max(phaseDurationMs, 80),
-        easing: 'cubic-bezier(0.37, 0, 0.63, 1)',
-        fill: 'both',
-      },
+    const live = samplePhase()
+    const progress = clamp(
+      live.phaseElapsedMs / live.phaseDurationMs,
+      0,
+      1,
     )
-
-    animationRef.current = animation
-    if (status === 'running') {
-      animation.play()
-    } else {
-      animation.pause()
-    }
-
-    return () => {
-      animation.cancel()
-      if (animationRef.current === animation) {
-        animationRef.current = null
-      }
-    }
-    // phase/status are read at creation time on purpose; status changes are
-    // handled by the effect below so pausing never restarts the animation.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phaseIndex, runId, phaseDurationMs])
+    const volume = live.from + (live.to - live.from) * easeInOut(progress)
+    element.style.transform = `scale(${scaleFor(volume)})`
+  }, [samplePhase])
 
   useEffect(() => {
-    const animation = animationRef.current
-    if (!animation) return
+    if (status !== 'running') return
 
-    if (status === 'running') {
-      animation.play()
-    } else if (status === 'paused' || status === 'complete') {
-      animation.pause()
-    } else {
-      animation.currentTime = 0
-      animation.pause()
+    let frame = 0
+    const tick = () => {
+      applyLiveScale()
+      frame = requestAnimationFrame(tick)
     }
-  }, [status, runId])
+
+    applyLiveScale()
+    frame = requestAnimationFrame(tick)
+
+    return () => cancelAnimationFrame(frame)
+  }, [status, runId, applyLiveScale])
+
+  // Position the orb before paint for idle, pause, completion and restarts so
+  // it never flashes at the wrong size.
+  useLayoutEffect(() => {
+    applyLiveScale()
+  }, [status, runId, applyLiveScale])
 
   const label =
     status === 'idle'
@@ -168,7 +165,6 @@ export function BreathOrb({
           ref={orbRef}
           className="breath-orb h-full w-full rounded-full"
           data-kind={phase.kind}
-          style={{ transform: `scale(${scaleFor(phase.from)})` }}
         />
       </div>
 

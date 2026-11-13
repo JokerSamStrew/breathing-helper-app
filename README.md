@@ -79,7 +79,7 @@ src/
   App.tsx                     app shell, persisted settings, background
   components/
     BreathingStage.tsx        main stage, controls, stats, session wiring
-    BreathOrb.tsx             orb visual + Web Animations phase animation
+    BreathOrb.tsx             orb visual, driven by the live session clock
     TechniqueGrid.tsx         technique picker cards
     DurationPicker.tsx        session length pills
     PaceSlider.tsx            pace range input
@@ -100,9 +100,10 @@ src/
 
 The session timer is a `requestAnimationFrame` loop that advances phase and
 total elapsed time in small capped steps. React re-renders about ten times a
-second for the countdown and stats, while the orb itself is animated with the
-Web Animations API. Pausing pauses both the clock and the animation, so the orb
-freezes exactly where it is instead of snapping to a phase boundary.
+second for the countdown and stats. The orb reads that same clock every frame and
+writes its transform directly, so its size is always exactly in step with the
+phase — there is no second animation to fall out of sync. Pausing stops both the
+clock and the orb, freezing it in place.
 
 Changing the technique, pace or session length restarts an active session with
 the new rhythm: a running session keeps running and keeps its cues, a paused one
