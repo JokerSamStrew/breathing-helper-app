@@ -1,0 +1,112 @@
+# AGENTS.md
+
+Project context for coding agents working on **Breathe**, a no-signup breathing
+visualizer.
+
+## What this is
+
+A single-page Vite + React 19 + TypeScript app that paces breathing with an orb.
+Ten fixed techniques, a pace multiplier, a session timer, optional Web Audio
+cues, and `localStorage` preferences. There is no backend, routing, auth, or
+network data layer. Keep it that way unless asked.
+
+## Commands
+
+```bash
+pnpm install
+pnpm dev        # Vite dev server, http://localhost:5173
+pnpm build      # tsc -b && vite build
+pnpm lint       # oxlint
+pnpm preview    # serve dist/
+```
+
+Run `pnpm build && pnpm lint` before handing work back. There is no test runner;
+browser verification is done manually or with a temporary Playwright script
+(remove it and its dependency afterwards).
+
+## Architecture
+
+- `src/App.tsx` — page shell, background, persisted settings (`useStoredState`),
+  document title.
+- `src/components/BreathingStage.tsx` — owns the session via
+  `useBreathingSession`, wires audio cues, keyboard shortcuts, controls and
+  stats.
+- `src/components/BreathOrb.tsx` — visual orb. The phase animation is a Web
+  Animations API animation, not CSS transitions or React-driven transforms.
+- `src/hooks/useBreathingSession.ts` — the clock. A `requestAnimationFrame` loop
+  mutates a ref and publishes a snapshot to React roughly every 90 ms, plus on
+  phase changes and completion. It is the source of truth for `status`,
+  `phaseIndex`, elapsed times and cycles.
+- `src/lib/techniques.ts` — technique data and helpers. All phase timings are
+  stored at 1× pace; `scalePhases` divides by the speed multiplier.
+- `src/lib/audio.ts` — lazily created `AudioContext` and short filtered sine
+  chimes per phase kind. `primeAudio()` must run inside a user gesture.
+- `src/index.css` — Tailwind import, font imports, theme tokens, and custom
+  classes for the orb, halo, aurora, grain, buttons and range input. Most layout
+  and typography is Tailwind utilities in components.
+
+## Invariants and gotchas
+
+- **Pause must not restart the orb.** The WAAPI effect in `BreathOrb` is keyed on
+  `[phaseIndex, runId, phaseDurationMs]`; status changes are handled by a second
+  effect that only calls `play()` / `pause()`. Do not add `status` (or values
+  derived from elapsed time) to the animation-creation dependencies.
+- **Settings changes reset the session.** `BreathingStage` calls `reset()` in an
+  effect keyed on `technique.id`, `speed` and `durationMinutes`. This is
+  deliberate: remounting would blur the pace slider mid-drag.
+- **`durationMinutes === 0` means open-ended.** Do not treat it as falsy/finished.
+  `sessionProgress` is `null` in that mode and the orb ring switches to a
+  spinning dashed ring.
+- **The clock caps frame deltas at 250 ms** (`clamp(now - lastTick, 0, 250)`) so
+  background-tab throttling does not skip whole phases on return.
+- **Phase changes can cross multiple phases in one tick** (e.g. very fast breath
+  of fire); the loop consumes `remaining` in a `while` loop. Preserve that.
+- **Completion clamps `totalElapsedMs` to the limit** before setting `complete`,
+  and stops the rAF loop without scheduling another frame.
+- **Audio defaults off.** Persisted `breathe.sound` controls cues. The toggle
+  primes audio and plays one inhale cue when turning sound on.
+- **Technique hue drives all accents.** Each technique has a `hue` (0–360); it is
+  passed into CSS custom properties `--orb-hue` and `--page-hue`. Avoid hardcoded
+  accent colors in new UI — derive them from the hue like the existing
+  components do.
+- **`runId`** increments on every fresh begin/reset. It exists solely to force the
+  orb animation to restart.
+- **Reduced motion:** `prefers-reduced-motion` disables the aurora and open-ended
+  ring spin and button translation in `index.css`. Keep new continuous
+  animations behind that media query.
+
+## Adding or editing a technique
+
+1. Add an entry to `TECHNIQUES` in `src/lib/techniques.ts` using the
+   `inhale` / `hold` / `exhale` / `rest` helpers.
+2. Volumes are 0–1 and must be continuous across phases: each phase's `from`
+   should equal the previous phase's `to`, otherwise the orb visibly jumps.
+3. Give it a unique `id`, a `hue`, and copy in the voice of the existing entries
+   (calm, plain language, no medical claims).
+4. Nothing else needs registering; the grid, pattern label, pace scaling and
+   persistence all derive from this array.
+5. Update the README technique table if you add or remove one.
+
+## UI and accessibility conventions
+
+- Dark theme (`#05080f`), Manrope for UI, Instrument Serif italic for display
+  headings, generous letter-spacing for small uppercase labels.
+- Use the existing `primary-button`, `secondary-button` and `pace-range` classes
+  for controls; they read `--orb-hue`.
+- Keep focus-visible outlines, `aria-pressed` on toggle/pill buttons, the
+  live-region announcement in `BreathingStage`, and the hidden
+  `role="progressbar"` in sync with any control changes.
+- Icon-only buttons need `aria-label`. Controls already define keyboard behavior:
+  <kbd>Space</kbd> toggles, <kbd>R</kbd> resets; the handler ignores events from
+  inputs, buttons and links.
+- Check at 320 px width; the app must not scroll horizontally.
+
+## Known leftovers
+
+These Vite template files are unreferenced and safe to remove if you have
+permission to delete files: `src/App.css`, `src/assets/hero.png`,
+`src/assets/react.svg`, `src/assets/vite.svg`, `public/icons.svg`. Do not import
+them.
+
+`.preview-*.png` files at the repo root are temporary screenshots and are
+gitignored.

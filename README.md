@@ -1,8 +1,8 @@
 # Breathe — a breathing visualizer
 
-A small, calm web app that paces your breathing with an expanding and
-softening orb. Ten guided rhythms, adjustable pace, session timer and optional
-soft audio cues. No accounts, no backend, no tracking.
+A small, calm web app that paces your breathing with an expanding and softening
+orb. Ten guided rhythms, adjustable pace, a session timer and optional soft
+audio cues. No accounts, no backend, no tracking.
 
 Inspired by the core experience of
 [deepbreathingexercises.com/breathing-visualizer](https://deepbreathingexercises.com/breathing-visualizer).
@@ -10,7 +10,7 @@ Inspired by the core experience of
 ## Features
 
 - **Visual breathing guide** — the orb grows on the inhale, holds, and softens
-  on the exhale. Phase, countdown and live coaching cue are shown in the centre.
+  on the exhale. Phase, countdown and a live coaching cue sit in the centre.
 - **10 techniques** — box breathing, 4–7–8, coherent breathing, physiological
   sigh, pursed lip, nadi shodhana, belly breathing, Buteyko, Wim Hof and breath
   of fire.
@@ -18,11 +18,12 @@ Inspired by the core experience of
 - **Session length** — 1, 2, 3, 5 or 10 minutes, or an open-ended session.
 - **Live stats** — elapsed time, completed cycles and breaths per minute.
 - **Optional audio cues** — a quiet chime marks each new phase, generated with
-  the Web Audio API.
-- **Keyboard shortcuts** — space starts/pauses, `R` resets.
+  the Web Audio API. Off by default.
+- **Keyboard shortcuts** — <kbd>Space</kbd> starts/pauses, <kbd>R</kbd> resets.
 - **Saved preferences** — technique, pace, length and sound are stored locally.
 - **Responsive and accessible** — works on phones and desktops, with live
-  announcements, reduced-motion support and clear focus states.
+  announcements, a hidden progressbar, reduced-motion support and clear focus
+  states.
 
 ## Stack
 
@@ -40,18 +41,81 @@ pnpm dev
 
 Then open <http://localhost:5173>.
 
-## Build
+## Scripts
 
-```bash
-pnpm build
-pnpm preview
+| Command        | What it does                          |
+| -------------- | ------------------------------------- |
+| `pnpm dev`     | Start the Vite dev server             |
+| `pnpm build`   | Type-check with `tsc -b`, then bundle |
+| `pnpm preview` | Serve the production build            |
+| `pnpm lint`    | Lint with oxlint                      |
+
+## Techniques
+
+| Technique           | Pattern (seconds) | Focus                |
+| ------------------- | ----------------- | -------------------- |
+| Box Breathing       | 4 · 4 · 4 · 4     | Focus & stress       |
+| 4–7–8 Relax         | 4 · 7 · 8         | Sleep & calm         |
+| Coherent Breathing  | 5.5 · 5.5         | Heart rate variability|
+| Physiological Sigh  | 2.5 · 1 · 6 · 1   | Quick reset          |
+| Pursed Lip          | 2 · 4             | Respiratory calm     |
+| Nadi Shodhana       | 4 · 4 · 4         | Balance & focus      |
+| Belly Breathing     | 4 · 6             | Everyday grounding   |
+| Buteyko Breathing   | 3 · 3 · 3         | Light nasal breathing|
+| Wim Hof Breathing   | 1.5 · 1.5         | Energy & resilience  |
+| Breath of Fire      | 0.75 · 0.75       | Energy & alertness   |
+
+Patterns are defined at 1× pace in `src/lib/techniques.ts`; the chosen pace
+multiplier scales every phase.
+
+## Project structure
+
+```
+src/
+  App.tsx                     app shell, persisted settings, background
+  components/
+    BreathingStage.tsx        main stage, controls, stats, session wiring
+    BreathOrb.tsx             orb visual + Web Animations phase animation
+    TechniqueGrid.tsx         technique picker cards
+    DurationPicker.tsx        session length pills
+    PaceSlider.tsx            pace range input
+    icons.tsx                 inline SVG icons
+  hooks/
+    useBreathingSession.ts    rAF session engine (timing, phases, completion)
+    useStoredState.ts         localStorage-backed state helper
+  lib/
+    techniques.ts             technique definitions, phase helpers, formatting
+    audio.ts                  lazy AudioContext + soft phase chimes
+    format.ts                 clock/countdown formatting, clamp
+  index.css                   fonts, theme tokens, orb/background/control styles
 ```
 
-## Notes
+## How it works
 
-The timer uses a `requestAnimationFrame` clock while the orb animation uses the
-Web Animations API, so pausing freezes the visual exactly where it is. Audio is
-created lazily on the first user gesture to satisfy browser autoplay rules.
+The session timer is a `requestAnimationFrame` loop that advances phase and
+total elapsed time in small capped steps. React re-renders about ten times a
+second for the countdown and stats, while the orb itself is animated with the
+Web Animations API. Pausing pauses both the clock and the animation, so the orb
+freezes exactly where it is instead of snapping to a phase boundary.
+
+Changing the technique, pace or session length starts a fresh session through
+an effect, rather than remounting the stage — that keeps the pace slider focused
+while it is being dragged.
+
+Audio is created lazily on the first user gesture to satisfy browser autoplay
+rules. Preferences live in `localStorage` under these keys:
+
+| Key               | Value                              |
+| ----------------- | ---------------------------------- |
+| `breathe.technique` | Technique id (e.g. `box`)        |
+| `breathe.duration`  | Minutes, `0` for open-ended      |
+| `breathe.speed`     | Pace multiplier, `0.6`–`1.5`     |
+| `breathe.sound`     | `true` / `false`                 |
+
+Clearing site data resets the app to box breathing, 2 minutes, 1× pace and sound
+off.
+
+## Notes
 
 This is a wellness tool, not medical advice. Stop if you feel dizzy, tingly or
 short of breath.
