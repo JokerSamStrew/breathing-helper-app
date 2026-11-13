@@ -97,6 +97,20 @@ export function BreathingStage({
     onToggleSound()
   }, [soundOn, onToggleSound])
 
+  // Keep cues audible while the window is minimized. Tauri disables WebKit's
+  // background throttling, but the system can still suspend an audio context
+  // when the window is hidden, so wake it whenever visibility changes.
+  useEffect(() => {
+    if (!soundOn) return
+    const wakeAudio = () => primeAudio()
+    document.addEventListener('visibilitychange', wakeAudio)
+    window.addEventListener('focus', wakeAudio)
+    return () => {
+      document.removeEventListener('visibilitychange', wakeAudio)
+      window.removeEventListener('focus', wakeAudio)
+    }
+  }, [soundOn])
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null

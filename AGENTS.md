@@ -79,8 +79,13 @@ tools are only needed for `desktop:*`; the web app builds without them.
 - **`durationMinutes === 0` means open-ended.** Do not treat it as falsy/finished.
   `sessionProgress` is `null` in that mode and the orb ring switches to a
   spinning dashed ring.
-- **The clock caps frame deltas at 250 ms** (`clamp(now - lastTick, 0, 250)`) so
-  background-tab throttling does not skip whole phases on return.
+- **The visible clock caps frame deltas at 250 ms**
+  (`clamp(now - lastTick, 0, 250)`) so a stalled frame does not skip whole phases
+  on return. When the document is hidden, deltas are uncapped instead: a running
+  session must keep real time (and keep chiming) while the window is minimized.
+  A 500 ms watchdog interval steps the same `tick` when `requestAnimationFrame`
+  is paused, and gaps over 1500 ms play only the cue for the phase landed on to
+  avoid a burst.
 - **Phase changes can cross multiple phases in one tick** (e.g. very fast breath
   of fire); the loop consumes `remaining` in a `while` loop. Preserve that.
 - **Completion clamps `totalElapsedMs` to the limit** before setting `complete`,
@@ -112,6 +117,11 @@ tools are only needed for `desktop:*`; the web app builds without them.
   offline and make no network requests; do not add a CDN dependency.
 - `localStorage` is persisted by the system webview, so the same
   `breathe.*` keys work in the desktop app. No migration is needed.
+- `backgroundThrottling: "disabled"` keeps the webview's timers, frame loop and
+  audio running while the window is minimized. Do not remove it: the session
+  clock, orb and phase chimes depend on it. The hook's watchdog interval covers
+  platforms where Tauri ignores the setting, and `BreathingStage` re-primes the
+  `AudioContext` on `visibilitychange`/`focus`.
 - Window geometry is restored by `tauri-plugin-window-state`; the capability
   entry `window-state:default` is required if JS ever calls the plugin.
 - Changing the app icon: `pnpm tauri icon public/favicon.svg` regenerates

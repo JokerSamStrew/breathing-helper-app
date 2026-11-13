@@ -22,7 +22,8 @@
         "resizable": true,
         "fullscreen": false,
         "theme": "Dark",
-        "backgroundColor": "#05080f"
+        "backgroundColor": "#05080f",
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {

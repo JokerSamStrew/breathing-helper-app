@@ -135,11 +135,23 @@ export function useBreathingSession({
     let lastTick = performance.now()
     let lastPublish = 0
 
-    const tick = (now: number) => {
+    /**
+     * Advance the clock to `now`. While the page is hidden (window minimized,
+     * folded or occluded) the delta is not capped, so the session keeps real
+     * time and phase cues keep firing. The 250 ms cap stays in place for the
+     * visible frame loop so returning to the app never skips phases.
+     */
+    const tick = (now: number, stalled = false) => {
       const state = stateRef.current
       if (state.status !== 'running') return
 
-      const delta = clamp(now - lastTick, 0, 250)
+      const background =
+        stalled ||
+        (typeof document !== 'undefined' &&
+          document.visibilityState === 'hidden')
+      const delta = background
+        ? Math.max(now - lastTick, 0)
+        : clamp(now - lastTick, 0, 250)
       lastTick = now
 
       const limitMs =
@@ -147,6 +159,10 @@ export function useBreathingSession({
       let remaining = delta
       let phaseChanged = false
       let complete = false
+      let lastPhaseIndex = state.phaseIndex
+      // A long background gap can span many phases at once. Playing every
+      // missed chime would be a burst, so cue only the phase we land on.
+      const suppressCues = delta > 1500
 
       while (remaining > 0 && !complete) {
         const phase = phases[state.phaseIndex]
@@ -169,24 +185,47 @@ export function useBreathingSession({
           state.phaseElapsedMs = 0
           const nextIndex = (state.phaseIndex + 1) % phases.length
           state.phaseIndex = nextIndex
+          lastPhaseIndex = nextIndex
           if (nextIndex === 0) state.cycles += 1
           phaseChanged = true
-          onPhaseStartRef.current?.(phases[nextIndex], nextIndex)
+          if (!suppressCues) {
+            onPhaseStartRef.current?.(phases[nextIndex], nextIndex)
+          }
         }
+      }
+
+      if (suppressCues && phaseChanged && !complete) {
+        onPhaseStartRef.current?.(phases[lastPhaseIndex], lastPhaseIndex)
       }
 
       if (phaseChanged || complete || now - lastPublish >= 90) {
         lastPublish = now
         publish()
       }
+    }
 
-      if (!complete) {
-        frame = requestAnimationFrame(tick)
+    const loop = (now: number) => {
+      tick(now)
+      if (stateRef.current.status === 'running') {
+        frame = requestAnimationFrame(loop)
       }
     }
 
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(loop)
+
+    // Windows and Linux ignore Tauri's backgroundThrottling setting and may
+    // pause requestAnimationFrame while the window is hidden. This watchdog
+    // steps the same clock from a timer so a running session — and its audio
+    // cues — never stop until the user pauses or the session completes.
+    const watchdog = window.setInterval(() => {
+      const now = performance.now()
+      if (now - lastTick > 400) tick(now, true)
+    }, 500)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearInterval(watchdog)
+    }
   }, [snapshot.status, phases, durationMinutes, publish])
 
   const phase = phases[snapshot.phaseIndex] ?? phases[0]

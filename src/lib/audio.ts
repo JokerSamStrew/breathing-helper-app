@@ -18,12 +18,21 @@ function getAudioContext(): AudioContext | null {
   return audioContext
 }
 
-/** Call from a user gesture so browsers allow audio later in the session. */
+function resumeContext(context: AudioContext): void {
+  if (context.state === 'running') return
+  // Safari can report an "interrupted" state; resuming is safe for every
+  // non-running state, and a closed context rejects the promise.
+  void context.resume().catch(() => {})
+}
+
+/**
+ * Call from a user gesture so browsers allow audio later in the session.
+ * Also used to wake the context after the window has been minimized: some
+ * webviews suspend audio while the page is hidden.
+ */
 export function primeAudio(): void {
   const context = getAudioContext()
-  if (context && context.state === 'suspended') {
-    void context.resume()
-  }
+  if (context) resumeContext(context)
 }
 
 const CUE_FREQUENCIES: Record<PhaseKind, number> = {
@@ -40,9 +49,7 @@ const CUE_FREQUENCIES: Record<PhaseKind, number> = {
 export function playPhaseCue(kind: PhaseKind): void {
   const context = getAudioContext()
   if (!context) return
-  if (context.state === 'suspended') {
-    void context.resume()
-  }
+  resumeContext(context)
 
   const now = context.currentTime
   const frequency = CUE_FREQUENCIES[kind]
