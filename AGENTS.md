@@ -17,15 +17,17 @@ pnpm install
 pnpm dev            # Vite dev server, http://localhost:1420
 pnpm build          # tsc -b && vite build
 pnpm lint           # oxlint
+pnpm test           # vitest run
 pnpm preview        # serve dist/
 pnpm desktop:dev    # native Tauri window (Rust required)
 pnpm desktop:build  # native release bundle
 ```
 
-Run `pnpm build && pnpm lint` before handing work back. There is no test runner;
-browser verification is done manually or with a temporary Playwright script
-(remove it and its dependency afterwards). Rust 1.90+ and the platform build
-tools are only needed for `desktop:*`; the web app builds without them.
+Run `pnpm test && pnpm build && pnpm lint` before handing work back. The unit
+tests cover the pure clock and technique data; browser verification is done
+manually or with a temporary Playwright script (remove it and its dependency
+afterwards). Rust 1.90+ and the platform build tools are only needed for
+`desktop:*`; the web app builds without them.
 
 ## Architecture
 
@@ -37,17 +39,26 @@ tools are only needed for `desktop:*`; the web app builds without them.
 - `src/components/BreathOrb.tsx` — visual orb. It does not animate itself: each
   frame it samples the live session clock (`samplePhase`) and writes its
   transform directly, so it can never drift from the phase timing.
-- `src/hooks/useBreathingSession.ts` — the clock. A `requestAnimationFrame` loop
-  mutates a ref and publishes a snapshot to React roughly every 90 ms, plus on
-  phase changes and completion. It is the source of truth for `status`,
-  `phaseIndex`, elapsed times and cycles.
+- `src/hooks/useBreathingSession.ts` — the clock wrapper. A
+  `requestAnimationFrame` loop mutates a ref and publishes a snapshot to React
+  roughly every 90 ms, plus on phase changes and completion. It is the source of
+  truth for `status`, `phaseIndex`, elapsed times and cycles. All timing math is
+  delegated to the pure `advanceSession` in `src/lib/session.ts`.
+- `src/lib/session.ts` — pure session clock: phase/cycle math, completion,
+  minimum phase duration, background catch-up and cue events. No React, no
+  timers, fully unit-tested.
+- `src/lib/settings.ts` — storage keys, duration options, pace bounds and the
+  validators used when reading persisted preferences.
 - `src/lib/techniques.ts` — technique data and helpers. All phase timings are
-  stored at 1× pace; `scalePhases` divides by the speed multiplier.
+  stored at 1× pace; `scalePhases` divides by the speed multiplier. Technique
+  phases are a non-empty tuple; `phaseAt` is the safe indexed read.
 - `src/lib/audio.ts` — lazily created `AudioContext` and short filtered sine
   chimes per phase kind. `primeAudio()` must run inside a user gesture.
 - `src/lib/favicon.ts` — stage hue map and a cached SVG-data-URL favicon
   generator. `useStageFavicon` (called from `BreathingStage`) rewrites
   `<link rel="icon">` when the phase or status changes.
+- `src/hooks/useWakeLock.ts` — best-effort screen wake lock while a session is
+  running. Unsupported browsers/webviews simply ignore it.
 - `src/index.css` — Tailwind import, font imports, theme tokens, and custom
   classes for the orb, halo, aurora, grain, buttons and range input. Most layout
   and typography is Tailwind utilities in components.
@@ -57,7 +68,9 @@ tools are only needed for `desktop:*`; the web app builds without them.
   desktop and web share every component.
 - `vite.config.ts` — fixed dev port 1420 (strict) so `pnpm dev` and
   `tauri dev` never race for 5173. `tauri.conf.json`'s `devUrl`, the dev CSP
-  `connect-src`, and this port must stay in sync.
+  `connect-src`, and this port must stay in sync. The same file configures
+  `vite-plugin-pwa`: the manifest and service worker are web-only, and
+  `src/main.tsx` registers the worker only outside Tauri.
 
 ## Invariants and gotchas
 
@@ -80,16 +93,28 @@ tools are only needed for `desktop:*`; the web app builds without them.
   `sessionProgress` is `null` in that mode and the orb ring switches to a
   spinning dashed ring.
 - **The visible clock caps frame deltas at 250 ms**
-  (`clamp(now - lastTick, 0, 250)`) so a stalled frame does not skip whole phases
-  on return. When the document is hidden, deltas are uncapped instead: a running
-  session must keep real time (and keep chiming) while the window is minimized.
-  A 500 ms watchdog interval steps the same `tick` when `requestAnimationFrame`
-  is paused, and gaps over 1500 ms play only the cue for the phase landed on to
-  avoid a burst.
+  (`MAX_VISIBLE_FRAME_MS` in `src/lib/session.ts`) so a stalled frame does not
+  skip whole phases on return. When the document is hidden, deltas are uncapped
+  instead: a running session must keep real time (and keep chiming) while the
+  window is minimized. A 500 ms watchdog interval steps the same `tick` when
+  `requestAnimationFrame` is paused. `advanceSession` suppresses per-phase cues
+  for gaps over `BACKGROUND_GAP_MS` (1500 ms) and returns only the landing cue,
+  so returning from the background never plays a burst of chimes.
+- **Long background gaps skip cycles arithmetically.** For an open-ended session
+  the clock jumps whole cycles instead of looping over every missed phase, so a
+  session left running for days catches up in O(phases). Timed sessions clamp
+  the delta to their remaining limit, which also bounds the loop.
 - **Phase changes can cross multiple phases in one tick** (e.g. very fast breath
   of fire); the loop consumes `remaining` in a `while` loop. Preserve that.
 - **Completion clamps `totalElapsedMs` to the limit** before setting `complete`,
   and stops the rAF loop without scheduling another frame.
+- **Small muted text stays at `text-white/50` or brighter.** The page base is
+  `#05080f`; `/25`–`/40` fails WCAG AA at small sizes. Use low alpha for
+  borders, glows and decoration, not for labels, hints or stats. The same floor
+  applies to inline `rgba(255, 255, 255, …)` text colors.
+- **The screen wake lock is best-effort.** `useWakeLock` only requests it while
+  a session is running and silently gives up when the API is unavailable or
+  denied. Never make breathing, timing or audio depend on it.
 - **Audio defaults off.** Persisted `breathe.sound` controls cues. The toggle
   primes audio and plays one inhale cue when turning sound on.
 - **Technique hue drives all accents.** Each technique has a `hue` (0–360); it is
@@ -124,8 +149,15 @@ tools are only needed for `desktop:*`; the web app builds without them.
   `AudioContext` on `visibilitychange`/`focus`.
 - Window geometry is restored by `tauri-plugin-window-state`; the capability
   entry `window-state:default` is required if JS ever calls the plugin.
+- The PWA service worker is web-only. `src/main.tsx` registers it only when
+  `__TAURI_INTERNALS__` is absent; `vite-plugin-pwa` is configured with
+  `injectRegister: false`. Do not switch back to injected registration or the
+  desktop app will log a failed service-worker request.
 - Changing the app icon: `pnpm tauri icon public/favicon.svg` regenerates
-  `src-tauri/icons/` (all platforms) from the same orb artwork.
+  `src-tauri/icons/` (all platforms) from the same orb artwork. The web PWA
+  icons in `public/` are generated from the same SVG with `rsvg-convert`; the
+  maskable variant uses a full-bleed square background so launchers can crop it
+  to any shape.
 
 ## Adding or editing a technique
 
@@ -137,7 +169,9 @@ tools are only needed for `desktop:*`; the web app builds without them.
    (calm, plain language, no medical claims).
 4. Nothing else needs registering; the grid, pattern label, pace scaling and
    persistence all derive from this array.
-5. Update the README technique table if you add or remove one.
+5. Run `pnpm test` — the invariant test checks unique ids, continuous volumes,
+   positive phase lengths, scaling and the pattern helpers.
+6. Update the README technique table if you add or remove one.
 
 ## UI and accessibility conventions
 

@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { useBreathingSession } from '../hooks/useBreathingSession'
 import { useStageFavicon } from '../hooks/useStageFavicon'
+import { useWakeLock } from '../hooks/useWakeLock'
 import { playPhaseCue, primeAudio } from '../lib/audio'
 import { formatClock, formatCountdown } from '../lib/format'
 import {
@@ -15,6 +16,7 @@ import {
   formatSeconds,
   patternLabel,
   type BreathPhase,
+  type BreathPhases,
   type Technique,
 } from '../lib/techniques'
 import { BreathOrb } from './BreathOrb'
@@ -30,7 +32,7 @@ import {
 
 interface BreathingStageProps {
   technique: Technique
-  phases: BreathPhase[]
+  phases: BreathPhases
   speed: number
   durationMinutes: number
   soundOn: boolean
@@ -155,6 +157,7 @@ export function BreathingStage({
   const activePhase = status === 'running' || status === 'paused'
 
   useStageFavicon(phase.kind, status, technique.hue)
+  useWakeLock(status === 'running')
 
   const hint =
     status === 'idle'
@@ -196,7 +199,7 @@ export function BreathingStage({
       aria-labelledby="technique-title"
     >
       <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
-        <div className="flex items-center gap-2.5 text-[0.62rem] font-medium uppercase tracking-[0.3em] text-white/35">
+        <div className="flex items-center gap-2.5 text-[0.62rem] font-medium uppercase tracking-[0.3em] text-white/55">
           <span
             className="h-1.5 w-1.5 rounded-full"
             style={{ background: accent, boxShadow: `0 0 12px ${accentBorder}` }}
@@ -226,7 +229,7 @@ export function BreathingStage({
                 className={`flex items-baseline gap-1.5 rounded-full border px-2.5 py-1 text-[0.62rem] uppercase tracking-[0.14em] transition-colors duration-300 ${
                   active
                     ? 'text-white/90'
-                    : 'border-white/[0.06] text-white/40'
+                    : 'border-white/[0.06] text-white/55'
                 }`}
                 style={
                   active
@@ -266,7 +269,7 @@ export function BreathingStage({
             <dd className="text-xl font-light tabular-nums text-white/90">
               {formatClock(totalElapsedMs)}
             </dd>
-            <dt className="text-[0.58rem] uppercase tracking-[0.2em] text-white/35">
+            <dt className="text-[0.58rem] uppercase tracking-[0.2em] text-white/55">
               {sessionTotalMs > 0
                 ? `of ${formatClock(sessionTotalMs)}`
                 : 'open session'}
@@ -277,7 +280,7 @@ export function BreathingStage({
             <dd className="text-xl font-light tabular-nums text-white/90">
               {cycles}
             </dd>
-            <dt className="text-[0.58rem] uppercase tracking-[0.2em] text-white/35">
+            <dt className="text-[0.58rem] uppercase tracking-[0.2em] text-white/55">
               cycles
             </dt>
           </div>
@@ -286,7 +289,7 @@ export function BreathingStage({
             <dd className="text-xl font-light tabular-nums text-white/90">
               {bpm.toFixed(1)}
             </dd>
-            <dt className="text-[0.58rem] uppercase tracking-[0.2em] text-white/35">
+            <dt className="text-[0.58rem] uppercase tracking-[0.2em] text-white/55">
               breaths / min
             </dt>
           </div>
@@ -341,7 +344,7 @@ export function BreathingStage({
           </button>
         </div>
 
-        <p className="mt-5 hidden text-[0.58rem] uppercase tracking-[0.2em] text-white/25 sm:block">
+        <p className="mt-5 hidden text-[0.58rem] uppercase tracking-[0.2em] text-white/50 sm:block">
           Press space to start or pause · R to reset
         </p>
 
@@ -363,10 +366,10 @@ export function BreathingStage({
             />
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.055] pt-4">
-            <p className="text-[0.62rem] leading-relaxed text-white/35">
+            <p className="text-[0.62rem] leading-relaxed text-white/50">
               Changing technique, pace or session length restarts the timer.
             </p>
-            <p className="text-[0.62rem] leading-relaxed text-white/30">
+            <p className="text-[0.62rem] leading-relaxed text-white/50">
               Your settings stay on this device.
             </p>
           </div>

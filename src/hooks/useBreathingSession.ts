@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { clamp } from '../lib/format'
-import type { BreathPhase } from '../lib/techniques'
+import {
+  MAX_VISIBLE_FRAME_MS,
+  advanceSession,
+  createIdleSession,
+  phaseDurationMs,
+  type SessionSnapshot,
+  type SessionStatus,
+} from '../lib/session'
+import {
+  phaseAt,
+  type BreathPhase,
+  type BreathPhases,
+} from '../lib/techniques'
 
-export type SessionStatus = 'idle' | 'running' | 'paused' | 'complete'
+export type { SessionStatus } from '../lib/session'
 
 /** A frame-accurate view of the clock, read directly from the live state. */
 export interface LivePhase {
@@ -14,32 +26,13 @@ export interface LivePhase {
   phaseDurationMs: number
 }
 
-interface SessionSnapshot {
-  status: SessionStatus
-  phaseIndex: number
-  phaseElapsedMs: number
-  totalElapsedMs: number
-  cycles: number
-  /** Increments whenever a fresh session starts, so the visual can reset. */
-  runId: number
-}
-
 interface UseBreathingSessionOptions {
   /** Phases already adjusted for the chosen pace. */
-  phases: BreathPhase[]
+  phases: BreathPhases
   /** 0 means an open-ended session. */
   durationMinutes: number
   onPhaseStart?: (phase: BreathPhase, phaseIndex: number) => void
 }
-
-const createIdle = (runId = 0): SessionSnapshot => ({
-  status: 'idle',
-  phaseIndex: 0,
-  phaseElapsedMs: 0,
-  totalElapsedMs: 0,
-  cycles: 0,
-  runId,
-})
 
 export function useBreathingSession({
   phases,
@@ -47,7 +40,7 @@ export function useBreathingSession({
   onPhaseStart,
 }: UseBreathingSessionOptions) {
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() =>
-    createIdle(),
+    createIdleSession(),
   )
   const stateRef = useRef(snapshot)
   const onPhaseStartRef = useRef(onPhaseStart)
@@ -63,17 +56,12 @@ export function useBreathingSession({
   const begin = useCallback(
     (status: 'running' | 'paused' = 'running', playCue = true) => {
       stateRef.current = {
+        ...createIdleSession(stateRef.current.runId + 1),
         status,
-        phaseIndex: 0,
-        phaseElapsedMs: 0,
-        totalElapsedMs: 0,
-        cycles: 0,
-        runId: stateRef.current.runId + 1,
       }
       publish()
-      const firstPhase = phases[0]
-      if (firstPhase && status === 'running' && playCue) {
-        onPhaseStartRef.current?.(firstPhase, 0)
+      if (status === 'running' && playCue) {
+        onPhaseStartRef.current?.(phases[0], 0)
       }
     },
     [phases, publish],
@@ -92,7 +80,7 @@ export function useBreathingSession({
   }, [publish])
 
   const reset = useCallback(() => {
-    stateRef.current = createIdle(stateRef.current.runId + 1)
+    stateRef.current = createIdleSession(stateRef.current.runId + 1)
     publish()
   }, [publish])
 
@@ -127,7 +115,7 @@ export function useBreathingSession({
   }, [begin, pause, resume])
 
   // The clock is a requestAnimationFrame loop. It only nudges React ~10×/sec;
-  // the orb itself is animated by the Web Animations API for smoothness.
+  // the orb samples the same clock every frame and writes its own transform.
   useEffect(() => {
     if (snapshot.status !== 'running') return
 
@@ -138,12 +126,11 @@ export function useBreathingSession({
     /**
      * Advance the clock to `now`. While the page is hidden (window minimized,
      * folded or occluded) the delta is not capped, so the session keeps real
-     * time and phase cues keep firing. The 250 ms cap stays in place for the
-     * visible frame loop so returning to the app never skips phases.
+     * time and phase cues keep firing. The visible frame loop stays capped so
+     * returning to the app never skips phases.
      */
     const tick = (now: number, stalled = false) => {
-      const state = stateRef.current
-      if (state.status !== 'running') return
+      if (stateRef.current.status !== 'running') return
 
       const background =
         stalled ||
@@ -151,54 +138,24 @@ export function useBreathingSession({
           document.visibilityState === 'hidden')
       const delta = background
         ? Math.max(now - lastTick, 0)
-        : clamp(now - lastTick, 0, 250)
+        : clamp(now - lastTick, 0, MAX_VISIBLE_FRAME_MS)
       lastTick = now
 
       const limitMs =
         durationMinutes > 0 ? durationMinutes * 60_000 : Number.POSITIVE_INFINITY
-      let remaining = delta
-      let phaseChanged = false
-      let complete = false
-      let lastPhaseIndex = state.phaseIndex
-      // A long background gap can span many phases at once. Playing every
-      // missed chime would be a burst, so cue only the phase we land on.
-      const suppressCues = delta > 1500
+      const result = advanceSession(
+        stateRef.current,
+        delta,
+        phases,
+        limitMs,
+      )
 
-      while (remaining > 0 && !complete) {
-        const phase = phases[state.phaseIndex]
-        const phaseMs = Math.max(phase.seconds * 1000, 80)
-        const leftInPhase = phaseMs - state.phaseElapsedMs
-        const step = Math.min(remaining, leftInPhase)
-
-        state.phaseElapsedMs += step
-        state.totalElapsedMs += step
-        remaining -= step
-
-        if (state.totalElapsedMs >= limitMs) {
-          state.totalElapsedMs = limitMs
-          state.status = 'complete'
-          complete = true
-          break
-        }
-
-        if (state.phaseElapsedMs >= phaseMs - 0.001) {
-          state.phaseElapsedMs = 0
-          const nextIndex = (state.phaseIndex + 1) % phases.length
-          state.phaseIndex = nextIndex
-          lastPhaseIndex = nextIndex
-          if (nextIndex === 0) state.cycles += 1
-          phaseChanged = true
-          if (!suppressCues) {
-            onPhaseStartRef.current?.(phases[nextIndex], nextIndex)
-          }
-        }
+      stateRef.current = result.state
+      for (const cue of result.cues) {
+        onPhaseStartRef.current?.(cue.phase, cue.phaseIndex)
       }
 
-      if (suppressCues && phaseChanged && !complete) {
-        onPhaseStartRef.current?.(phases[lastPhaseIndex], lastPhaseIndex)
-      }
-
-      if (phaseChanged || complete || now - lastPublish >= 90) {
+      if (result.phaseChanged || result.completed || now - lastPublish >= 90) {
         lastPublish = now
         publish()
       }
@@ -228,11 +185,11 @@ export function useBreathingSession({
     }
   }, [snapshot.status, phases, durationMinutes, publish])
 
-  const phase = phases[snapshot.phaseIndex] ?? phases[0]
-  const phaseDurationMs = Math.max((phase?.seconds ?? 1) * 1000, 80)
-  const phaseElapsedMs = Math.min(snapshot.phaseElapsedMs, phaseDurationMs)
-  const phaseRemainingMs = Math.max(phaseDurationMs - phaseElapsedMs, 0)
-  const phaseProgress = phaseElapsedMs / phaseDurationMs
+  const phase = phaseAt(phases, snapshot.phaseIndex)
+  const durationMs = phaseDurationMs(phase)
+  const phaseElapsedMs = Math.min(snapshot.phaseElapsedMs, durationMs)
+  const phaseRemainingMs = Math.max(durationMs - phaseElapsedMs, 0)
+  const phaseProgress = phaseElapsedMs / durationMs
 
   const sessionTotalMs = durationMinutes > 0 ? durationMinutes * 60_000 : 0
   const sessionProgress =
@@ -246,15 +203,15 @@ export function useBreathingSession({
    */
   const samplePhase = useCallback((): LivePhase => {
     const state = stateRef.current
-    const livePhase = phases[state.phaseIndex] ?? phases[0]
-    const phaseDurationMs = Math.max((livePhase?.seconds ?? 1) * 1000, 80)
+    const livePhase = phaseAt(phases, state.phaseIndex)
+    const liveDurationMs = phaseDurationMs(livePhase)
     return {
       status: state.status,
       phaseIndex: state.phaseIndex,
-      from: livePhase?.from ?? 0,
-      to: livePhase?.to ?? 0,
-      phaseElapsedMs: Math.min(state.phaseElapsedMs, phaseDurationMs),
-      phaseDurationMs,
+      from: livePhase.from,
+      to: livePhase.to,
+      phaseElapsedMs: Math.min(state.phaseElapsedMs, liveDurationMs),
+      phaseDurationMs: liveDurationMs,
     }
   }, [phases])
 
@@ -262,7 +219,7 @@ export function useBreathingSession({
     () => ({
       ...snapshot,
       phase,
-      phaseDurationMs,
+      phaseDurationMs: durationMs,
       phaseRemainingMs,
       phaseProgress,
       sessionProgress,
@@ -271,7 +228,7 @@ export function useBreathingSession({
     [
       snapshot,
       phase,
-      phaseDurationMs,
+      durationMs,
       phaseRemainingMs,
       phaseProgress,
       sessionProgress,

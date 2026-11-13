@@ -15,7 +15,7 @@ export function TechniqueGrid({ selectedId, onSelect }: TechniqueGridProps) {
     >
       <div className="mb-8 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="mb-2 text-[0.65rem] font-medium uppercase tracking-[0.28em] text-white/35">
+          <p className="mb-2 text-[0.65rem] font-medium uppercase tracking-[0.28em] text-white/55">
             Ten rhythms
           </p>
           <h2
@@ -25,7 +25,7 @@ export function TechniqueGrid({ selectedId, onSelect }: TechniqueGridProps) {
             Choose your breath
           </h2>
         </div>
-        <p className="max-w-xs text-sm leading-relaxed text-white/45">
+        <p className="max-w-xs text-sm leading-relaxed text-white/55">
           Each rhythm has a different shape. Switch at any time — the session
           begins again.
         </p>
@@ -80,7 +80,7 @@ export function TechniqueGrid({ selectedId, onSelect }: TechniqueGridProps) {
                       : 'rgba(255,255,255,0.07)',
                     color: selected
                       ? `hsl(${hue} 85% 76%)`
-                      : 'rgba(255,255,255,0.45)',
+                      : 'rgba(255,255,255,0.6)',
                   }}
                 >
                   {patternLabel(technique.phases)}
@@ -100,7 +100,7 @@ export function TechniqueGrid({ selectedId, onSelect }: TechniqueGridProps) {
                   style={{
                     color: selected
                       ? `hsl(${hue} 60% 72% / 0.9)`
-                      : 'rgba(255,255,255,0.42)',
+                      : 'rgba(255,255,255,0.6)',
                   }}
                 >
                   {technique.category}

@@ -12,6 +12,9 @@ export interface BreathPhase {
   hint: string
 }
 
+/** Every technique has at least one phase; the tuple keeps that guarantee. */
+export type BreathPhases = readonly [BreathPhase, ...BreathPhase[]]
+
 export interface Technique {
   id: string
   name: string
@@ -19,7 +22,7 @@ export interface Technique {
   description: string
   /** Accent hue used for the orb, cards and page glow. */
   hue: number
-  phases: BreathPhase[]
+  phases: BreathPhases
 }
 
 const LABELS: Record<PhaseKind, string> = {
@@ -55,7 +58,7 @@ const exhale = (seconds: number, from = 1, to = 0, hint?: string) =>
 const rest = (seconds: number, hint?: string) =>
   phase('rest', seconds, 0, 0, hint)
 
-export const TECHNIQUES: Technique[] = [
+export const TECHNIQUES: readonly [Technique, ...Technique[]] = [
   {
     id: 'box',
     name: 'Box Breathing',
@@ -158,6 +161,13 @@ export const TECHNIQUES: Technique[] = [
 
 export const DEFAULT_TECHNIQUE_ID = 'box'
 
+export function isTechniqueId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    TECHNIQUES.some((technique) => technique.id === value)
+  )
+}
+
 export function getTechnique(id: string): Technique {
   return (
     TECHNIQUES.find((technique) => technique.id === id) ?? TECHNIQUES[0]
@@ -166,23 +176,30 @@ export function getTechnique(id: string): Technique {
 
 /** Apply a pace multiplier: a higher speed makes every phase shorter. */
 export function scalePhases(
-  phases: BreathPhase[],
+  phases: BreathPhases,
   speed: number,
-): BreathPhase[] {
-  return phases.map((breathPhase) => ({
+): BreathPhases {
+  const [first, ...rest] = phases
+  const scale = (breathPhase: BreathPhase): BreathPhase => ({
     ...breathPhase,
     seconds: breathPhase.seconds / speed,
-  }))
+  })
+  return [scale(first), ...rest.map(scale)]
+}
+
+/** Read a phase by index, falling back to the first phase if it is missing. */
+export function phaseAt(phases: BreathPhases, index: number): BreathPhase {
+  return phases[index] ?? phases[0]
 }
 
 export function formatSeconds(seconds: number): string {
   return Number.isInteger(seconds) ? String(seconds) : seconds.toFixed(1)
 }
 
-export function patternLabel(phases: BreathPhase[]): string {
+export function patternLabel(phases: readonly BreathPhase[]): string {
   return phases.map((breathPhase) => formatSeconds(breathPhase.seconds)).join(' · ')
 }
 
-export function cycleSeconds(phases: BreathPhase[]): number {
+export function cycleSeconds(phases: readonly BreathPhase[]): number {
   return phases.reduce((total, breathPhase) => total + breathPhase.seconds, 0)
 }

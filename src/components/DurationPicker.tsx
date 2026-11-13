@@ -1,13 +1,5 @@
 import type { CSSProperties } from 'react'
-
-const DURATION_OPTIONS = [
-  { value: 1, label: '1' },
-  { value: 2, label: '2' },
-  { value: 3, label: '3' },
-  { value: 5, label: '5' },
-  { value: 10, label: '10' },
-  { value: 0, label: '∞' },
-]
+import { DURATION_VALUES } from '../lib/settings'
 
 interface DurationPickerProps {
   value: number
@@ -22,7 +14,7 @@ export function DurationPicker({
 }: DurationPickerProps) {
   return (
     <div className="flex flex-col gap-2.5">
-      <span className="text-[0.68rem] font-medium uppercase tracking-[0.2em] text-white/40">
+      <span className="text-[0.68rem] font-medium uppercase tracking-[0.2em] text-white/55">
         Session length
       </span>
       <div
@@ -30,23 +22,24 @@ export function DurationPicker({
         role="group"
         aria-label="Session length in minutes"
       >
-        {DURATION_OPTIONS.map((option) => {
-          const selected = value === option.value
+        {DURATION_VALUES.map((option) => {
+          const selected = value === option
+          const label = option === 0 ? '∞' : String(option)
           return (
             <button
-              key={option.value}
+              key={option}
               type="button"
-              onClick={() => onChange(option.value)}
+              onClick={() => onChange(option)}
               aria-pressed={selected}
               aria-label={
-                option.value === 0
+                option === 0
                   ? 'Open-ended session'
-                  : `${option.value} minute session`
+                  : `${option} minute session`
               }
               title={
-                option.value === 0
+                option === 0
                   ? 'Open-ended session'
-                  : `${option.value} minute session`
+                  : `${option} minute session`
               }
               className={`min-w-8 rounded-full px-2.5 py-1.5 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${
                 selected
@@ -62,7 +55,7 @@ export function DurationPicker({
                   : undefined
               }
             >
-              {option.label}
+              {label}
             </button>
           )
         })}

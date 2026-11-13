@@ -4,13 +4,22 @@ import { TechniqueGrid } from './components/TechniqueGrid'
 import { useStoredState } from './hooks/useStoredState'
 import { clamp } from './lib/format'
 import {
+  DEFAULT_DURATION_MINUTES,
+  DEFAULT_PACE,
+  PACE_MAX,
+  PACE_MIN,
+  STORAGE_KEYS,
+  isBoolean,
+  isDurationValue,
+  isPace,
+} from './lib/settings'
+import {
   DEFAULT_TECHNIQUE_ID,
   getTechnique,
+  isTechniqueId,
   scalePhases,
   type Technique,
 } from './lib/techniques'
-
-const DURATION_OPTIONS = [1, 2, 3, 5, 10, 0]
 
 function PageBackground({ hue }: { hue: number }) {
   return (
@@ -28,18 +37,31 @@ function PageBackground({ hue }: { hue: number }) {
 
 function App() {
   const [storedTechniqueId, setTechniqueId] = useStoredState(
-    'breathe.technique',
+    STORAGE_KEYS.technique,
     DEFAULT_TECHNIQUE_ID,
+    isTechniqueId,
   )
-  const [storedDuration, setDuration] = useStoredState('breathe.duration', 2)
-  const [storedSpeed, setSpeed] = useStoredState('breathe.speed', 1)
-  const [soundOn, setSoundOn] = useStoredState('breathe.sound', false)
+  const [storedDuration, setDuration] = useStoredState(
+    STORAGE_KEYS.duration,
+    DEFAULT_DURATION_MINUTES,
+    isDurationValue,
+  )
+  const [storedSpeed, setSpeed] = useStoredState(
+    STORAGE_KEYS.speed,
+    DEFAULT_PACE,
+    isPace,
+  )
+  const [soundOn, setSoundOn] = useStoredState(
+    STORAGE_KEYS.sound,
+    false,
+    isBoolean,
+  )
 
   const technique = getTechnique(storedTechniqueId)
-  const durationMinutes = DURATION_OPTIONS.includes(storedDuration)
+  const durationMinutes = isDurationValue(storedDuration)
     ? storedDuration
-    : 2
-  const speed = clamp(Number(storedSpeed) || 1, 0.6, 1.5)
+    : DEFAULT_DURATION_MINUTES
+  const speed = clamp(storedSpeed, PACE_MIN, PACE_MAX)
 
   const phases = useMemo(
     () => scalePhases(technique.phases, speed),
@@ -83,12 +105,12 @@ function App() {
             aria-hidden="true"
           />
           <span className="font-display text-[1.65rem] leading-none font-normal italic text-white/90">
-            breathe<span className="text-white/30">.</span>
+            breathe<span className="text-white/50">.</span>
           </span>
         </a>
 
         <div className="flex items-center gap-5">
-          <span className="hidden text-[0.6rem] font-medium uppercase tracking-[0.24em] text-white/25 sm:inline">
+          <span className="hidden text-[0.6rem] font-medium uppercase tracking-[0.24em] text-white/50 sm:inline">
             No sign-up · just breathe
           </span>
           <a
@@ -118,11 +140,11 @@ function App() {
       </main>
 
       <footer className="relative z-10 mx-auto mt-10 w-full max-w-6xl border-t border-white/[0.05] px-5 py-7 sm:px-8">
-        <div className="flex flex-col gap-3 text-[0.65rem] leading-relaxed text-white/30 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 text-[0.65rem] leading-relaxed text-white/50 sm:flex-row sm:items-center sm:justify-between">
           <p>
             Breathe gently. Stop if you feel dizzy, tingly or short of breath.
           </p>
-          <p className="text-white/25">
+          <p className="text-white/50">
             Not medical advice · No account · No tracking
           </p>
         </div>
