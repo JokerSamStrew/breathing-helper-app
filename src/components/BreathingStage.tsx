@@ -6,6 +6,7 @@ import {
   type CSSProperties,
 } from 'react'
 import { useBreathingSession } from '../hooks/useBreathingSession'
+import { useStageFavicon } from '../hooks/useStageFavicon'
 import { playPhaseCue, primeAudio } from '../lib/audio'
 import { formatClock, formatCountdown } from '../lib/format'
 import {
@@ -138,6 +139,8 @@ export function BreathingStage({
 
   const bpm = 60 / cycleSeconds(phases)
   const activePhase = status === 'running' || status === 'paused'
+
+  useStageFavicon(phase.kind, status, technique.hue)
 
   const hint =
     status === 'idle'

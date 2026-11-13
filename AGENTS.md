@@ -41,6 +41,9 @@ browser verification is done manually or with a temporary Playwright script
   stored at 1× pace; `scalePhases` divides by the speed multiplier.
 - `src/lib/audio.ts` — lazily created `AudioContext` and short filtered sine
   chimes per phase kind. `primeAudio()` must run inside a user gesture.
+- `src/lib/favicon.ts` — stage hue map and a cached SVG-data-URL favicon
+  generator. `useStageFavicon` (called from `BreathingStage`) rewrites
+  `<link rel="icon">` when the phase or status changes.
 - `src/index.css` — Tailwind import, font imports, theme tokens, and custom
   classes for the orb, halo, aurora, grain, buttons and range input. Most layout
   and typography is Tailwind utilities in components.
@@ -74,6 +77,10 @@ browser verification is done manually or with a temporary Playwright script
   passed into CSS custom properties `--orb-hue` and `--page-hue`. Avoid hardcoded
   accent colors in new UI — derive them from the hue like the existing
   components do.
+- **The favicon follows the breath, not the technique.** `FAVICON_STAGE_HUES` in
+  `src/lib/favicon.ts` maps inhale/hold/exhale/rest/complete to fixed hues;
+  idle falls back to the technique hue and paused uses the current stage hue,
+  dimmed. Update both the favicon and this map if stage colors change.
 - **`runId`** increments on every fresh begin/reset. It exists solely to force the
   orb animation to restart.
 - **Reduced motion:** `prefers-reduced-motion` disables the aurora and open-ended

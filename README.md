@@ -22,6 +22,9 @@ Inspired by the core experience of
   the Web Audio API. Off by default.
 - **Keyboard shortcuts** — <kbd>Space</kbd> starts/pauses, <kbd>R</kbd> resets.
 - **Saved preferences** — technique, pace, length and sound are stored locally.
+- **Stage-tinted tab icon** — the favicon recolours as you breathe: green on
+  inhale, amber on hold, violet on exhale, blue on rest, and soft green when a
+  session completes. Idle shows the technique's own hue.
 - **Responsive and accessible** — works on phones and desktops, with live
   announcements, a hidden progressbar, reduced-motion support and clear focus
   states.
@@ -83,9 +86,11 @@ src/
     icons.tsx                 inline SVG icons
   hooks/
     useBreathingSession.ts    rAF session engine (timing, phases, completion)
+    useStageFavicon.ts        tints the tab icon by breathing stage
     useStoredState.ts         localStorage-backed state helper
   lib/
     techniques.ts             technique definitions, phase helpers, formatting
+    favicon.ts                stage colour map + cached SVG favicon generator
     audio.ts                  lazy AudioContext + soft phase chimes
     format.ts                 clock/countdown formatting, clamp
   index.css                   fonts, theme tokens, orb/background/control styles
@@ -106,7 +111,11 @@ effect rather than a remount — that keeps the pace slider focused while it is
 being dragged.
 
 Audio is created lazily on the first user gesture to satisfy browser autoplay
-rules. Preferences live in `localStorage` under these keys:
+rules. The tab icon is a generated SVG data URL: `useStageFavicon` rewrites the
+`<link rel="icon">` href when the breathing stage or session status changes, and
+`src/lib/favicon.ts` caches the generated icons per hue and dim state.
+
+Preferences live in `localStorage` under these keys:
 
 | Key               | Value                              |
 | ----------------- | ---------------------------------- |
