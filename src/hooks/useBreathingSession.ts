@@ -50,21 +50,24 @@ export function useBreathingSession({
     setSnapshot({ ...stateRef.current })
   }, [])
 
-  const begin = useCallback(() => {
-    stateRef.current = {
-      status: 'running',
-      phaseIndex: 0,
-      phaseElapsedMs: 0,
-      totalElapsedMs: 0,
-      cycles: 0,
-      runId: stateRef.current.runId + 1,
-    }
-    publish()
-    const firstPhase = phases[0]
-    if (firstPhase) {
-      onPhaseStartRef.current?.(firstPhase, 0)
-    }
-  }, [phases, publish])
+  const begin = useCallback(
+    (status: 'running' | 'paused' = 'running', playCue = true) => {
+      stateRef.current = {
+        status,
+        phaseIndex: 0,
+        phaseElapsedMs: 0,
+        totalElapsedMs: 0,
+        cycles: 0,
+        runId: stateRef.current.runId + 1,
+      }
+      publish()
+      const firstPhase = phases[0]
+      if (firstPhase && status === 'running' && playCue) {
+        onPhaseStartRef.current?.(firstPhase, 0)
+      }
+    },
+    [phases, publish],
+  )
 
   const pause = useCallback(() => {
     if (stateRef.current.status !== 'running') return
@@ -82,6 +85,25 @@ export function useBreathingSession({
     stateRef.current = createIdle(stateRef.current.runId + 1)
     publish()
   }, [publish])
+
+  /**
+   * Start a fresh session with the current phases, keeping the previous
+   * running/paused state. Used when technique, pace or length changes: an
+   * active session should keep going instead of dropping back to idle.
+   * `playCue` is false for continuous changes (dragging the pace slider) so
+   * the phase chime does not fire on every step.
+   */
+  const restart = useCallback(
+    (playCue = true) => {
+      const status = stateRef.current.status
+      if (status === 'running' || status === 'paused') {
+        begin(status, playCue)
+      } else {
+        reset()
+      }
+    },
+    [begin, reset],
+  )
 
   const toggle = useCallback(() => {
     const status = stateRef.current.status
@@ -196,6 +218,7 @@ export function useBreathingSession({
     pause,
     resume,
     reset,
+    restart,
     toggle,
   }
 }

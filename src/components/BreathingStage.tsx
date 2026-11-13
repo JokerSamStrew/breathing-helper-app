@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   type CSSProperties,
 } from 'react'
 import { useBreathingSession } from '../hooks/useBreathingSession'
@@ -59,13 +60,27 @@ export function BreathingStage({
     onPhaseStart: handlePhaseStart,
   })
 
-  const { reset, toggle } = session
+  const { reset, restart, toggle } = session
 
-  // Changing the rhythm, pace or length starts a fresh session. Using an
-  // effect (instead of remounting) keeps the pace slider focused while dragged.
+  // Changing the rhythm, pace or length restarts an active session with the
+  // new settings (and keeps it paused if it was paused). Using an effect
+  // instead of remounting keeps the pace slider focused while dragged.
+  const previousSettings = useRef({
+    techniqueId: technique.id,
+    durationMinutes,
+  })
+
   useEffect(() => {
-    reset()
-  }, [technique.id, speed, durationMinutes, reset])
+    const previous = previousSettings.current
+    const changedRhythm =
+      previous.techniqueId !== technique.id ||
+      previous.durationMinutes !== durationMinutes
+    previousSettings.current = { techniqueId: technique.id, durationMinutes }
+
+    // Dragging the pace slider fires many updates; stay quiet on those so the
+    // phase chime does not repeat on every step.
+    restart(changedRhythm)
+  }, [technique.id, durationMinutes, speed, restart])
 
   const handleToggle = useCallback(() => {
     primeAudio()
@@ -333,7 +348,7 @@ export function BreathingStage({
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.055] pt-4">
             <p className="text-[0.62rem] leading-relaxed text-white/35">
-              Changing the pace or session length starts the timer again.
+              Changing technique, pace or session length restarts the timer.
             </p>
             <p className="text-[0.62rem] leading-relaxed text-white/30">
               Your settings stay on this device.

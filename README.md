@@ -13,7 +13,8 @@ Inspired by the core experience of
   on the exhale. Phase, countdown and a live coaching cue sit in the centre.
 - **10 techniques** — box breathing, 4–7–8, coherent breathing, physiological
   sigh, pursed lip, nadi shodhana, belly breathing, Buteyko, Wim Hof and breath
-  of fire.
+  of fire. Switch at any time: a running session restarts with the new rhythm
+  and keeps its audio cues.
 - **Pace control** — stretch or shorten every phase from 0.6× to 1.5×.
 - **Session length** — 1, 2, 3, 5 or 10 minutes, or an open-ended session.
 - **Live stats** — elapsed time, completed cycles and breaths per minute.
@@ -98,9 +99,11 @@ second for the countdown and stats, while the orb itself is animated with the
 Web Animations API. Pausing pauses both the clock and the animation, so the orb
 freezes exactly where it is instead of snapping to a phase boundary.
 
-Changing the technique, pace or session length starts a fresh session through
-an effect, rather than remounting the stage — that keeps the pace slider focused
-while it is being dragged.
+Changing the technique, pace or session length restarts an active session with
+the new rhythm: a running session keeps running and keeps its cues, a paused one
+stays paused at the start, and an idle one stays idle. This happens through an
+effect rather than a remount — that keeps the pace slider focused while it is
+being dragged.
 
 Audio is created lazily on the first user gesture to satisfy browser autoplay
 rules. Preferences live in `localStorage` under these keys:

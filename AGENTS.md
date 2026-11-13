@@ -51,9 +51,14 @@ browser verification is done manually or with a temporary Playwright script
   `[phaseIndex, runId, phaseDurationMs]`; status changes are handled by a second
   effect that only calls `play()` / `pause()`. Do not add `status` (or values
   derived from elapsed time) to the animation-creation dependencies.
-- **Settings changes reset the session.** `BreathingStage` calls `reset()` in an
-  effect keyed on `technique.id`, `speed` and `durationMinutes`. This is
-  deliberate: remounting would blur the pace slider mid-drag.
+- **Settings changes restart an active session, they don't stop it.** The effect
+  in `BreathingStage` calls `restart()` when technique, pace or duration changes.
+  Running sessions begin again with the new phases (and cue the first inhale);
+  paused sessions stay paused at the start; idle/complete sessions return to
+  idle. Pace changes pass `false` so dragging the slider does not fire a cue on
+  every step. Do not replace this with `reset()` — stopping the session on a
+  technique switch is a known regression. The work is done in an effect rather
+  than by remounting so the pace slider keeps focus while dragged.
 - **`durationMinutes === 0` means open-ended.** Do not treat it as falsy/finished.
   `sessionProgress` is `null` in that mode and the orb ring switches to a
   spinning dashed ring.
