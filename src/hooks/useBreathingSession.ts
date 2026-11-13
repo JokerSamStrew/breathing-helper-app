@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { clamp } from '../lib/format'
+import type { BreathPhase } from '../lib/techniques'
+
+export type SessionStatus = 'idle' | 'running' | 'paused' | 'complete'
+
+interface SessionSnapshot {
+  status: SessionStatus
+  phaseIndex: number
+  phaseElapsedMs: number
+  totalElapsedMs: number
+  cycles: number
+  /** Increments whenever a fresh session starts, so the visual can reset. */
+  runId: number
+}
+
+interface UseBreathingSessionOptions {
+  /** Phases already adjusted for the chosen pace. */
+  phases: BreathPhase[]
+  /** 0 means an open-ended session. */
+  durationMinutes: number
+  onPhaseStart?: (phase: BreathPhase, phaseIndex: number) => void
+}
+
+const createIdle = (runId = 0): SessionSnapshot => ({
+  status: 'idle',
+  phaseIndex: 0,
+  phaseElapsedMs: 0,
+  totalElapsedMs: 0,
+  cycles: 0,
+  runId,
+})
+
+export function useBreathingSession({
+  phases,
+  durationMinutes,
+  onPhaseStart,
+}: UseBreathingSessionOptions) {
+  const [snapshot, setSnapshot] = useState<SessionSnapshot>(() =>
+    createIdle(),
+  )
+  const stateRef = useRef(snapshot)
+  const onPhaseStartRef = useRef(onPhaseStart)
+
+  useEffect(() => {
+    onPhaseStartRef.current = onPhaseStart
+  }, [onPhaseStart])
+
+  const publish = useCallback(() => {
+    setSnapshot({ ...stateRef.current })
+  }, [])
+
+  const begin = useCallback(() => {
+    stateRef.current = {
+      status: 'running',
+      phaseIndex: 0,
+      phaseElapsedMs: 0,
+      totalElapsedMs: 0,
+      cycles: 0,
+      runId: stateRef.current.runId + 1,
+    }
+    publish()
+    const firstPhase = phases[0]
+    if (firstPhase) {
+      onPhaseStartRef.current?.(firstPhase, 0)
+    }
+  }, [phases, publish])
+
+  const pause = useCallback(() => {
+    if (stateRef.current.status !== 'running') return
+    stateRef.current = { ...stateRef.current, status: 'paused' }
+    publish()
+  }, [publish])
+
+  const resume = useCallback(() => {
+    if (stateRef.current.status !== 'paused') return
+    stateRef.current = { ...stateRef.current, status: 'running' }
+    publish()
+  }, [publish])
+
+  const reset = useCallback(() => {
+    stateRef.current = createIdle(stateRef.current.runId + 1)
+    publish()
+  }, [publish])
+
+  const toggle = useCallback(() => {
+    const status = stateRef.current.status
+    if (status === 'running') {
+      pause()
+    } else if (status === 'paused') {
+      resume()
+    } else {
+      begin()
+    }
+  }, [begin, pause, resume])
+
+  // The clock is a requestAnimationFrame loop. It only nudges React ~10×/sec;
+  // the orb itself is animated by the Web Animations API for smoothness.
+  useEffect(() => {
+    if (snapshot.status !== 'running') return
+
+    let frame = 0
+    let lastTick = performance.now()
+    let lastPublish = 0
+
+    const tick = (now: number) => {
+      const state = stateRef.current
+      if (state.status !== 'running') return
+
+      const delta = clamp(now - lastTick, 0, 250)
+      lastTick = now
+
+      const limitMs =
+        durationMinutes > 0 ? durationMinutes * 60_000 : Number.POSITIVE_INFINITY
+      let remaining = delta
+      let phaseChanged = false
+      let complete = false
+
+      while (remaining > 0 && !complete) {
+        const phase = phases[state.phaseIndex]
+        const phaseMs = Math.max(phase.seconds * 1000, 80)
+        const leftInPhase = phaseMs - state.phaseElapsedMs
+        const step = Math.min(remaining, leftInPhase)
+
+        state.phaseElapsedMs += step
+        state.totalElapsedMs += step
+        remaining -= step
+
+        if (state.totalElapsedMs >= limitMs) {
+          state.totalElapsedMs = limitMs
+          state.status = 'complete'
+          complete = true
+          break
+        }
+
+        if (state.phaseElapsedMs >= phaseMs - 0.001) {
+          state.phaseElapsedMs = 0
+          const nextIndex = (state.phaseIndex + 1) % phases.length
+          state.phaseIndex = nextIndex
+          if (nextIndex === 0) state.cycles += 1
+          phaseChanged = true
+          onPhaseStartRef.current?.(phases[nextIndex], nextIndex)
+        }
+      }
+
+      if (phaseChanged || complete || now - lastPublish >= 90) {
+        lastPublish = now
+        publish()
+      }
+
+      if (!complete) {
+        frame = requestAnimationFrame(tick)
+      }
+    }
+
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [snapshot.status, phases, durationMinutes, publish])
+
+  const phase = phases[snapshot.phaseIndex] ?? phases[0]
+  const phaseDurationMs = Math.max((phase?.seconds ?? 1) * 1000, 80)
+  const phaseElapsedMs = Math.min(snapshot.phaseElapsedMs, phaseDurationMs)
+  const phaseRemainingMs = Math.max(phaseDurationMs - phaseElapsedMs, 0)
+  const phaseProgress = phaseElapsedMs / phaseDurationMs
+
+  const sessionTotalMs = durationMinutes > 0 ? durationMinutes * 60_000 : 0
+  const sessionProgress =
+    sessionTotalMs > 0
+      ? clamp(snapshot.totalElapsedMs / sessionTotalMs, 0, 1)
+      : null
+
+  const session = useMemo(
+    () => ({
+      ...snapshot,
+      phase,
+      phaseDurationMs,
+      phaseRemainingMs,
+      phaseProgress,
+      sessionProgress,
+      sessionTotalMs,
+    }),
+    [
+      snapshot,
+      phase,
+      phaseDurationMs,
+      phaseRemainingMs,
+      phaseProgress,
+      sessionProgress,
+      sessionTotalMs,
+    ],
+  )
+
+  return {
+    ...session,
+    begin,
+    pause,
+    resume,
+    reset,
+    toggle,
+  }
+}
+
+export type BreathingSession = ReturnType<typeof useBreathingSession>
