@@ -34,7 +34,7 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
-    "category": "HealthAndFitness",
+    "category": "Healthcare and Fitness",
     "shortDescription": "A calm, no-signup breathing visualizer.",
     "longDescription": "Breathe paces your breath with an expanding and softening orb. Ten guided techniques, adjustable pace, a session timer and optional soft audio cues. No accounts, no backend, no tracking.",
     "copyright": "© 2026 Breathe",
