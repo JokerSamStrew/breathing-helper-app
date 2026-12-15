@@ -7,10 +7,10 @@ import {
   type CSSProperties,
 } from 'react'
 import { useBreathingSession } from '../hooks/useBreathingSession'
-import { useStageFavicon } from '../hooks/useStageFavicon'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { playPhaseCue, primeAudio } from '../lib/audio'
 import { formatClock, formatCountdown } from '../lib/format'
+import { setFaviconHue, FAVICON_STAGE_HUES, type FaviconStage } from '../lib/favicon'
 import {
   cycleSeconds,
   formatSeconds,
@@ -19,6 +19,7 @@ import {
   type BreathPhases,
   type Technique,
 } from '../lib/techniques'
+
 import { BreathOrb } from './BreathOrb'
 import { DurationPicker } from './DurationPicker'
 import { PaceSlider } from './PaceSlider'
@@ -156,7 +157,15 @@ export function BreathingStage({
   const bpm = 60 / cycleSeconds(phases)
   const activePhase = status === 'running' || status === 'paused'
 
-  useStageFavicon(phase.kind, status, technique.hue)
+  const faviconStage: FaviconStage =
+    status === 'complete' ? 'complete' : status === 'idle' ? 'idle' : phase.kind
+  const faviconHue =
+    faviconStage === 'idle' ? technique.hue : FAVICON_STAGE_HUES[faviconStage]
+
+  useEffect(() => {
+    setFaviconHue(faviconHue, status === 'paused')
+  }, [faviconHue, status])
+
   useWakeLock(status === 'running')
 
   const hint =
